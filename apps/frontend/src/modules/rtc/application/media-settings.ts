@@ -101,7 +101,7 @@ export const DEFAULT_MEDIA_PREFERENCES: MediaPreferences = {
   noiseSuppression: true,
   screenAudioAutoGainControl: false,
   screenAudioEnabled: true,
-  screenAudioEchoCancellation: false,
+  screenAudioEchoCancellation: true,
   screenAudioNoiseSuppression: false,
   screenAudioQuality: 'high',
   screenAudioRestrictOwnAudio: false,
