@@ -20,6 +20,7 @@ function updateDisplayName(displayName: string): void {
   <SettingsView
     :connected="roomSession.roomSlug.value != null"
     :display-name="userState.profile.value?.displayName ?? ''"
+    :screen-stream="roomSession.localScreenStream.value"
     @update-display-name="updateDisplayName"
   />
 </template>

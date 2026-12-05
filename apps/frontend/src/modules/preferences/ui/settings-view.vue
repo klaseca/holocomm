@@ -11,6 +11,7 @@ import { type ThemePreference, themeStateContext } from '../application/theme-st
 const props = defineProps<{
   connected: boolean
   displayName: string
+  screenStream?: MediaStream
 }>()
 
 const emit = defineEmits<{
@@ -144,7 +145,7 @@ function saveDisplayName(): void {
       </header>
     </section>
 
-    <MediaSettingsDialog v-model="mediaSettingsOpen" />
+    <MediaSettingsDialog v-model="mediaSettingsOpen" :screen-stream="screenStream" />
   </main>
 </template>
 
