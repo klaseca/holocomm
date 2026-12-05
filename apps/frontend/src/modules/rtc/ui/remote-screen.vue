@@ -4,14 +4,15 @@ import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
 const props = defineProps<{
   label: string
   muted: boolean
-  stream: MediaStream
+  stream?: MediaStream
   volume: number
 }>()
 
 const video = useTemplateRef<HTMLVideoElement>('video')
 
 function attachStream(): void {
-  if (video.value !== null) {
+  // Keep the current source attached while a replacement is pending.
+  if (video.value !== null && props.stream != null && video.value.srcObject !== props.stream) {
     video.value.srcObject = props.stream
   }
 }
@@ -38,6 +39,9 @@ onBeforeUnmount(() => {
       playsinline
       :volume="volume"
     />
+    <p v-if="stream == null" class="remote-screen__placeholder" role="status">
+      Waiting for screen…
+    </p>
     <figcaption>{{ label }}</figcaption>
   </figure>
 </template>
@@ -77,5 +81,17 @@ figcaption {
   background: var(--overlay-bg-color);
   color: var(--fg-color-default);
   font-size: var(--text-body-size-medium);
+}
+
+.remote-screen__placeholder {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: var(--base-size-16);
+  color: var(--fg-color-muted);
+  text-align: center;
+  pointer-events: none;
 }
 </style>

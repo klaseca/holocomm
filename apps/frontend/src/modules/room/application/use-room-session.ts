@@ -55,7 +55,7 @@ export function createRoomSession(webSocketUrl: string, iceServers: readonly str
 
   const localScreenStream = shallowRef<MediaStream>()
 
-  const remoteScreenStreams = shallowRef<Record<string, MediaStream>>({})
+  const remoteScreenStreams = shallowRef<Partial<Record<string, MediaStream>>>({})
 
   let socket: WebSocket | undefined
 

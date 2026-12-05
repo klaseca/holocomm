@@ -312,8 +312,9 @@ export class P2pSession implements RtcSession {
       peer.dataChannel = event.channel
     })
     connection.addEventListener('track', (event) => {
-      const isScreenAudio = event.transceiver === peer.screenAudioTransceiver
-        || connection.getTransceivers().indexOf(event.transceiver) === 2
+      const isScreenAudio = event.track.kind === 'audio'
+        && (event.transceiver === peer.screenAudioTransceiver
+          || connection.getTransceivers().indexOf(event.transceiver) === 2)
 
       if (isScreenAudio || event.track.kind === 'video') {
         const stream = peer.remoteScreenStream ?? event.streams[0] ?? new MediaStream()
@@ -336,11 +337,14 @@ export class P2pSession implements RtcSession {
           }
         }
 
-        const hideScreen = () => this.emitRemoteScreen(peerId, undefined)
-
         event.track.addEventListener('unmute', showScreen)
-        event.track.addEventListener('mute', hideScreen)
-        event.track.addEventListener('ended', hideScreen, { once: true })
+        event.track.addEventListener('ended', () => {
+          stream.removeTrack(event.track)
+
+          if (!stream.getVideoTracks().some(track => track.readyState === 'live')) {
+            this.emitRemoteScreen(peerId, undefined)
+          }
+        }, { once: true })
 
         if (!event.track.muted) {
           showScreen()

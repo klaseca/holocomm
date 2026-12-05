@@ -111,25 +111,23 @@ const speakingIds = computed<ReadonlySet<string>>(
 )
 
 const screenShares = computed(() => {
-  const shares = Object.entries(session.remoteScreenStreams.value)
-    .filter(([peerId]) => session.participants.value.some(
-      participant => participant.id === peerId && participant.screenSharing,
-    ))
-    .map(([peerId, stream]) => ({
-      id: peerId,
-      label: participantName(peerId),
+  const selfId = session.self.value?.id
+
+  const shares = session.participants.value
+    .filter(participant => participant.id !== selfId && participant.screenSharing)
+    .map(participant => ({
+      id: participant.id,
+      label: participant.displayName,
       local: false,
-      stream,
+      stream: session.remoteScreenStreams.value[participant.id],
     }))
 
-  const localStream = session.localScreenStream.value
-
-  if (localStream != null) {
+  if (session.screenShareState.value === 'sharing') {
     shares.unshift({
-      id: session.self.value?.id ?? 'self',
+      id: selfId ?? 'self',
       label: 'Your screen',
       local: true,
-      stream: localStream,
+      stream: session.localScreenStream.value,
     })
   }
 
@@ -162,13 +160,6 @@ function cancelConnectionAndLeave(): void {
 
 function sendChat(content: string, acknowledge: (sent: boolean) => void): void {
   acknowledge(session.sendChat(content))
-}
-
-function participantName(peerId: string): string {
-  return (
-    session.participants.value.find(participant => participant.id === peerId)?.displayName
-    ?? 'Shared screen'
-  )
 }
 
 async function copyInvite(): Promise<void> {

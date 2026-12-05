@@ -346,7 +346,7 @@ describe('p2pSession', () => {
         frameRate: { ideal: 30, max: 30 },
       },
       audio: {
-        echoCancellation: false,
+        echoCancellation: true,
         noiseSuppression: false,
         autoGainControl: false,
         channelCount: { ideal: 2 },
@@ -443,7 +443,12 @@ describe('p2pSession', () => {
 
       vi.stubGlobal('navigator', { mediaDevices: { getDisplayMedia } })
 
-      const session = new P2pSession({ send: () => true }, {})
+      const session = new P2pSession({ send: () => true }, {}, {
+        mediaSettings: {
+          ...DEFAULT_RTC_MEDIA_SETTINGS,
+          screenAudio: { ...DEFAULT_RTC_MEDIA_SETTINGS.screenAudio, echoCancellation: false },
+        },
+      })
 
       const streams: Array<MediaStream | undefined> = []
 
@@ -488,7 +493,12 @@ describe('p2pSession', () => {
 
     vi.stubGlobal('navigator', { mediaDevices: { getDisplayMedia } })
 
-    const session = new P2pSession({ send: () => true }, {})
+    const session = new P2pSession({ send: () => true }, {}, {
+      mediaSettings: {
+        ...DEFAULT_RTC_MEDIA_SETTINGS,
+        screenAudio: { ...DEFAULT_RTC_MEDIA_SETTINGS.screenAudio, echoCancellation: false },
+      },
+    })
 
     const settings = {
       ...DEFAULT_RTC_MEDIA_SETTINGS,
@@ -538,13 +548,22 @@ describe('p2pSession', () => {
         },
       })
 
-      const session = new P2pSession({ send: () => true }, {})
+      const session = new P2pSession({ send: () => true }, {}, {
+        mediaSettings: {
+          ...DEFAULT_RTC_MEDIA_SETTINGS,
+          screenAudio: { ...DEFAULT_RTC_MEDIA_SETTINGS.screenAudio, echoCancellation: false },
+        },
+      })
 
       await session.joinPeer('bob')
       await session.startScreenShare()
       await session.setMediaSettings({
         ...DEFAULT_RTC_MEDIA_SETTINGS,
-        screenAudio: { ...DEFAULT_RTC_MEDIA_SETTINGS.screenAudio, restrictOwnAudio: true },
+        screenAudio: {
+          ...DEFAULT_RTC_MEDIA_SETTINGS.screenAudio,
+          echoCancellation: false,
+          restrictOwnAudio: true,
+        },
       })
 
       const recaptured = browserSupported && sourceSupported
@@ -589,7 +608,11 @@ describe('p2pSession', () => {
     const session = new P2pSession({ send: () => true }, {}, {
       mediaSettings: {
         ...DEFAULT_RTC_MEDIA_SETTINGS,
-        screenAudio: { ...DEFAULT_RTC_MEDIA_SETTINGS.screenAudio, restrictOwnAudio: true },
+        screenAudio: {
+          ...DEFAULT_RTC_MEDIA_SETTINGS.screenAudio,
+          echoCancellation: false,
+          restrictOwnAudio: true,
+        },
       },
     })
 
@@ -680,7 +703,7 @@ describe('p2pSession', () => {
 
     expect(getDisplayMedia).toHaveBeenCalledTimes(2)
     expect(getDisplayMedia.mock.calls[0]?.[0]?.audio).toBe(false)
-    expect(getDisplayMedia.mock.calls[1]?.[0]?.audio).toMatchObject({ echoCancellation: false })
+    expect(getDisplayMedia.mock.calls[1]?.[0]?.audio).toMatchObject({ echoCancellation: true })
     expect(video.stop.mock.calls).toHaveLength(1)
     await session.close()
   })
@@ -702,7 +725,12 @@ describe('p2pSession', () => {
 
     vi.stubGlobal('navigator', { mediaDevices: { getDisplayMedia } })
 
-    const session = new P2pSession({ send: () => true }, {})
+    const session = new P2pSession({ send: () => true }, {}, {
+      mediaSettings: {
+        ...DEFAULT_RTC_MEDIA_SETTINGS,
+        screenAudio: { ...DEFAULT_RTC_MEDIA_SETTINGS.screenAudio, echoCancellation: false },
+      },
+    })
 
     const states: string[] = []
 
@@ -743,7 +771,12 @@ describe('p2pSession', () => {
 
     vi.stubGlobal('navigator', { mediaDevices: { getDisplayMedia } })
 
-    const session = new P2pSession({ send: () => true }, {})
+    const session = new P2pSession({ send: () => true }, {}, {
+      mediaSettings: {
+        ...DEFAULT_RTC_MEDIA_SETTINGS,
+        screenAudio: { ...DEFAULT_RTC_MEDIA_SETTINGS.screenAudio, echoCancellation: false },
+      },
+    })
 
     await session.startScreenShare()
 
@@ -900,6 +933,103 @@ describe('p2pSession', () => {
     expect(remoteStreams).toHaveLength(1)
     expect(remoteStreams[0]?.getTracks().map(track => track.kind)).toEqual(['audio'])
   })
+
+  test('keeps the remote screen through temporary mute and unmute events', async () => {
+    vi.stubGlobal('MediaStream', FakeMediaStream)
+
+    const session = new P2pSession({ send: () => true }, {})
+
+    const screens: Array<MediaStream | undefined> = []
+
+    session.subscribeRemoteScreen((_peerId, stream) => screens.push(stream))
+    await session.handleSignal('alice', { kind: 'offer', sdp: 'offer-sdp' })
+
+    const track = createMediaTrack('video')
+
+    connections[0]?.emitTrack(track, 1)
+
+    const stream = screens[0]
+
+    expect(stream?.getTracks()).toEqual([track])
+
+    for (let interruption = 0; interruption < 3; interruption++) {
+      Object.defineProperty(track, 'muted', { value: true })
+      track.dispatchEvent(new Event('mute'))
+      expect(screens.at(-1)).toBe(stream)
+      Object.defineProperty(track, 'muted', { value: false })
+      track.dispatchEvent(new Event('unmute'))
+      expect(screens.at(-1)).toBe(stream)
+    }
+
+    expect(screens).not.toContain(undefined)
+    track.end()
+    expect(screens.at(-1)).toBeUndefined()
+    expect(stream?.getVideoTracks()).toEqual([])
+    await session.close()
+  })
+
+  test.each([true, false])('receives a replacement video track when the previous track ends first: %s', async (endsFirst) => {
+    vi.stubGlobal('MediaStream', FakeMediaStream)
+
+    const session = new P2pSession({ send: () => true }, {})
+
+    const screens: Array<MediaStream | undefined> = []
+
+    session.subscribeRemoteScreen((_peerId, stream) => screens.push(stream))
+    await session.handleSignal('alice', { kind: 'offer', sdp: 'offer-sdp' })
+
+    const previous = createMediaTrack('video')
+
+    const replacement = createMediaTrack('video')
+
+    connections[0]?.emitTrack(previous, 1)
+
+    if (endsFirst) {
+      previous.end()
+      expect(screens.at(-1)).toBeUndefined()
+    }
+
+    // A stopped video transceiver can disappear from getTransceivers().
+    connections[0]?.transceivers.splice(1, 1)
+    connections[0]?.addTransceiver()
+    connections[0]?.emitTrack(replacement, 2)
+
+    const stream = screens.at(-1)
+
+    if (!endsFirst) {
+      previous.end()
+      expect(screens).not.toContain(undefined)
+    }
+
+    expect(stream?.getVideoTracks()).toEqual([replacement])
+    expect(screens.at(-1)).toBe(stream)
+    replacement.end()
+    expect(screens.at(-1)).toBeUndefined()
+    await session.close()
+  })
+
+  test('waits for the first frames of a remote screen and removes it when the peer leaves', async () => {
+    vi.stubGlobal('MediaStream', FakeMediaStream)
+
+    const session = new P2pSession({ send: () => true }, {})
+
+    const screens: Array<MediaStream | undefined> = []
+
+    session.subscribeRemoteScreen((_peerId, stream) => screens.push(stream))
+    await session.handleSignal('alice', { kind: 'offer', sdp: 'offer-sdp' })
+
+    const track = createMediaTrack('video')
+
+    Object.defineProperty(track, 'muted', { value: true })
+    connections[0]?.emitTrack(track, 1)
+    expect(screens).toEqual([])
+    Object.defineProperty(track, 'muted', { value: false })
+    track.dispatchEvent(new Event('unmute'))
+    expect(screens[0]?.getTracks()).toEqual([track])
+    await session.leavePeer('alice')
+    expect(screens.at(-1)).toBeUndefined()
+    await session.close()
+  })
 })
 
 class FakeMediaStream {
@@ -917,6 +1047,10 @@ class FakeMediaStream {
     return [...this.tracks]
   }
 
+  getVideoTracks(): MediaStreamTrack[] {
+    return this.tracks.filter(track => track.kind === 'video')
+  }
+
   removeTrack(track: MediaStreamTrack): void {
     const index = this.tracks.indexOf(track)
 
@@ -931,28 +1065,18 @@ let trackSequence = 0
 function createMediaTrack(
   kind: 'audio' | 'video',
 ): MediaStreamTrack & { end: () => void, stop: ReturnType<typeof vi.fn> } {
-  let endedListener: (() => void) | undefined
-
-  const track = {
+  const track = Object.assign(new EventTarget(), {
     enabled: true,
     id: `${kind}-${++trackSequence}`,
     kind,
     muted: false,
     readyState: 'live',
     stop: vi.fn(),
-    addEventListener(type: string, listener: EventListenerOrEventListenerObject) {
-      if (type !== 'ended') {
-        return
-      }
-
-      endedListener = typeof listener === 'function'
-        ? () => listener(new Event('ended'))
-        : () => listener.handleEvent(new Event('ended'))
-    },
     end() {
-      endedListener?.()
+      track.readyState = 'ended'
+      track.dispatchEvent(new Event('ended'))
     },
-  }
+  })
 
   return track as unknown as MediaStreamTrack & {
     end: () => void
