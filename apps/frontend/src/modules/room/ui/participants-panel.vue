@@ -62,7 +62,7 @@ function setVolume(participantId: string, percent: number): void {
             }"
           >
             <Avatar class="participant__avatar" :name="participant.displayName" size="sm" />
-            <span class="participant__name">
+            <span class="participant__name" :title="participant.displayName">
               {{ participant.displayName }}
               <small v-if="participant.id === selfId">you</small>
             </span>
@@ -86,7 +86,7 @@ function setVolume(participantId: string, percent: number): void {
                 label="Muted locally"
               />
             </span>
-            <PopoverRoot v-if="canConfigureAudio && participant.id !== selfId">
+            <PopoverRoot v-if="canConfigureAudio && participant.id !== selfId" v-slot="{ close }">
               <PopoverTrigger as-child>
                 <button
                   type="button"
@@ -103,6 +103,7 @@ function setVolume(participantId: string, percent: number): void {
                   side="top"
                   :side-offset="8"
                   :collision-padding="16"
+                  @escape-key-down.prevent="close"
                 >
                   <div class="participant-audio__volume">
                     <div class="participant-audio__heading">
@@ -134,8 +135,9 @@ function setVolume(participantId: string, percent: number): void {
 
 <style scoped>
 .participants {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   min-width: 0;
   min-height: 0;
   background: var(--bg-color-muted);
@@ -148,6 +150,7 @@ function setVolume(participantId: string, percent: number): void {
 }
 
 .participants__header {
+  flex: none;
   justify-content: space-between;
   padding: var(--base-size-16);
 }
@@ -163,6 +166,9 @@ h2 {
 }
 
 .participants__scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   min-height: 0;
 }
 
@@ -174,7 +180,8 @@ h2 {
 }
 
 .participants__list {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--base-size-8);
   margin: 0;
   padding: 0 var(--base-size-12) var(--base-size-16);
@@ -208,7 +215,9 @@ h2 {
 .participant__name {
   flex: 1;
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 small {
@@ -217,6 +226,7 @@ small {
 
 .participant__statuses {
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--base-size-4);
   margin-left: auto;
@@ -235,11 +245,12 @@ small {
 }
 
 .participant__settings-button {
-  display: grid;
+  display: inline-flex;
   width: var(--control-medium-size);
   height: var(--control-medium-size);
   flex: none;
-  place-items: center;
+  align-items: center;
+  justify-content: center;
   border: 0;
   border-radius: var(--border-radius-medium);
   padding: 0;
@@ -254,42 +265,20 @@ small {
   background: var(--button-default-bg-color-hover);
 }
 
-@media (max-width: 30rem) {
+@media (width < 48rem) {
   .participants__list {
     padding-inline: var(--base-size-8);
   }
 
   .participant {
-    display: grid;
-    grid-template-columns: var(--control-medium-size) minmax(0, 1fr) auto;
-    gap: var(--base-size-4) var(--base-size-8);
-    padding-inline: var(--base-size-4);
-  }
-
-  .participant__avatar {
-    grid-column: 1;
-    grid-row: 1 / span 2;
-    align-self: start;
-  }
-
-  .participant__name {
-    grid-column: 2 / -1;
-    grid-row: 1;
-  }
-
-  .participant__statuses {
-    grid-column: 2;
-    grid-row: 2;
-    margin-left: 0;
+    gap: var(--base-size-8);
+    padding: 0 var(--base-size-4);
   }
 
   .participant__settings-button {
-    grid-column: 3;
-    grid-row: 2;
     width: var(--base-size-44);
     height: var(--base-size-44);
   }
-
 }
 </style>
 
@@ -297,22 +286,24 @@ small {
 <style>
 .participant-audio {
   z-index: var(--z-index-popover);
-  display: grid;
+  display: flex;
+  flex-direction: column;
   width: min(15rem, calc(100vw - var(--base-size-32)));
+  max-height: var(--reka-popover-content-available-height);
   gap: var(--base-size-12);
   border: var(--border-width-thin) solid var(--border-color-default);
   border-radius: var(--border-radius-large);
   padding: var(--base-size-12);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   color: var(--fg-color-default);
   background: var(--overlay-bg-color);
   box-shadow: var(--shadow-floating-medium);
 }
 
 .participant-audio__volume {
-  display: grid;
-}
-
-.participant-audio__volume {
+  display: flex;
+  flex-direction: column;
   gap: var(--base-size-8);
 }
 

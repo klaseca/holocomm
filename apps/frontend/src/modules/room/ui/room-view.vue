@@ -718,9 +718,10 @@ h1 {
   top: auto;
   bottom: 0;
   left: 0;
-  display: grid;
-  grid-template-rows: minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   width: min(100vw, 32rem);
+  max-width: 100%;
   height: fit-content;
   max-height: min(75dvh, 32rem);
   margin: 0 auto;
